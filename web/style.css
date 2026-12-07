@@ -18,13 +18,14 @@ body.dark {
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column;
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--surface); color: var(--ink);
 }
-h1 { font-size: 16px; margin: 0 16px 0 0; font-weight: 600; }
+h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; white-space: nowrap; }
 h2 { font-size: 16px; margin: 0 24px 4px 0; }
 h3 { font-size: 13px; margin: 16px 0 6px; color: var(--ink-2); font-weight: 600;
      text-transform: uppercase; letter-spacing: .04em; }
@@ -36,19 +37,20 @@ header {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
   padding: 10px 16px; border-bottom: 1px solid var(--rule);
 }
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .controls label, .years { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
 input, select, button {
   font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--rule); border-radius: 4px; padding: 3px 6px;
 }
-input[type="number"] { width: 64px; }
+input[type="number"] { width: 56px; }
+input[type="search"] { width: 130px; }
 button { cursor: pointer; }
 button:hover { background: var(--surface-2); }
-output { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 80px; display: inline-block; }
+output { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 72px; display: inline-block; }
 
 /* dual range slider: two inputs stacked, only the thumbs take pointer events */
-.dual { position: relative; width: 180px; height: 20px; }
+.dual { position: relative; width: 140px; height: 20px; }
 .dual input {
   position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0; padding: 0;
   border: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none;
@@ -113,3 +115,8 @@ button.link:hover { text-decoration: underline; background: none; }
 body.dark .leaflet-tooltip { background: #2a2a2a; color: var(--ink); border-color: #303030; }
 body.dark .leaflet-container .leaflet-control-attribution { background: rgba(25,25,25,.8); color: var(--ink-2); }
 body.dark .leaflet-control-attribution a { color: var(--ink-2); }
+
+.heat-legend { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; }
+.heat-legend .ramp { flex: 1; height: 8px; border-radius: 4px; border: 1px solid var(--rule); }
+#smooth { width: 80px; }
+.contour-layer { pointer-events: none; }

@@ -9,6 +9,19 @@ const TILES = {
   light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
   dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
 };
+// Heatmap colours: the blue ramp, near-zero -> dense. Dense ends dark on the light
+// map and light on the dark map, so hot spots stand out against either basemap.
+const HEAT_GRADIENT = {
+  light: { 0.2: '#cce3fd', 0.4: '#84b9f3', 0.6: '#338ced', 0.8: '#1b64be', 1: '#0e3d7e' },
+  dark: { 0.2: '#0f4a96', 0.4: '#1b64be', 0.6: '#338ced', 0.8: '#84b9f3', 1: '#cce3fd' },
+};
+// Contours: levels as fractions of the peak density, spaced roughly geometrically
+// because paper density is heavy-tailed; one ramp colour per level, outer -> inner.
+const CONTOUR_LEVELS = [0.03, 0.08, 0.16, 0.3, 0.5, 0.75];
+const CONTOUR_COLORS = {
+  light: ['#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'],
+  dark: ['#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'],
+};
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
   'contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
@@ -36,6 +49,10 @@ const cluster = L.markerClusterGroup({
 });
 map.addLayer(cluster);
 const markers = new Map(); // ror_id -> circle marker
+// maxZoom: 0 turns off Leaflet.heat's zoom scaling (it otherwise divides intensity
+// by 2^(maxZoom - zoom)), so a paper weighs the same at every zoom level.
+const heat = L.heatLayer([], { maxZoom: 0, minOpacity: 0.15 });
+const contours = new (contourLayerClass())();
 
 function markColor() {
   return getComputedStyle(document.body).getPropertyValue('--mark').trim();
@@ -102,6 +119,8 @@ function render() {
   $('year-label').textContent = f.y0 === f.y1 ? String(f.y0) : `${f.y0}–${f.y1}`;
   const insts = institutions(f);
   drawMarkers(insts);
+  drawHeat(insts);
+  drawContours(insts);
   drawTop(insts);
   drawCountries(insts);
   drawPanel(insts.find((i) => i.ror_id === selected));
@@ -124,6 +143,161 @@ function drawMarkers(insts) {
     markers.set(i.ror_id, m);
   }
   cluster.addLayers([...markers.values()]);
+}
+
+function drawHeat(insts) {
+  const gradient = dark ? HEAT_GRADIENT.dark : HEAT_GRADIENT.light;
+  const radius = +$('smooth').value;
+  const points = insts.map((i) => [i.lat, i.lon, i.n]);
+  heat.setOptions({ radius, blur: Math.round(radius * 0.8), max: densestCell(points, radius), gradient });
+  heat.setLatLngs(points);
+  const stops = Object.entries(gradient).map(([p, c]) => `${c} ${p * 100}%`);
+  $('heat-ramp').style.background = `linear-gradient(to right, transparent 0%, ${stops.join(', ')})`;
+}
+
+// Papers in the densest screen cell at the current zoom, binned the way Leaflet.heat
+// bins (cells of radius/2 px). Used as the heat scale's max, so the hottest spot just
+// reaches full colour at every zoom and the rest reads relative to it.
+function densestCell(points, radius) {
+  const cell = radius / 2;
+  const sums = new Map();
+  for (const [lat, lon, n] of points) {
+    const p = map.latLngToContainerPoint([lat, lon]);
+    const key = `${Math.floor(p.x / cell)}:${Math.floor(p.y / cell)}`;
+    sums.set(key, (sums.get(key) || 0) + n);
+  }
+  return Math.max(1, ...sums.values());
+}
+
+// Show the layers the View control asks for: heat underneath, circles on top.
+function applyView() {
+  const view = $('view').value;
+  const layers = { circles: cluster, heat, contours };
+  for (const [name, layer] of Object.entries(layers)) {
+    if (name === view) map.addLayer(layer);
+    else map.removeLayer(layer);
+  }
+  $('smooth-wrap').hidden = view === 'circles';
+  $('heat-legend').hidden = view === 'circles';
+}
+
+function drawContours(insts) {
+  contours.setData(insts.map((i) => [i.lat, i.lon, i.n]), {
+    sigma: +$('smooth').value / 2,
+    colors: dark ? CONTOUR_COLORS.dark : CONTOUR_COLORS.light,
+  });
+}
+
+// ---- contour layer ---------------------------------------------------------
+// Density = sum over institutions of papers x Gaussian(distance in screen px), on a
+// 4 px grid covering the view; isolines by marching squares. Levels are fractions
+// of the peak density over all points at this zoom, so they don't shift on pan.
+
+function contourLayerClass() {
+  const CELL = 4;
+  return L.Layer.extend({
+    initialize() { this._points = []; this._opts = {}; },
+    setData(points, opts) { this._points = points; this._opts = opts; this._redraw(); },
+    onAdd(m) {
+      this._canvas = L.DomUtil.create('canvas', 'contour-layer leaflet-zoom-hide');
+      m.getPanes().overlayPane.appendChild(this._canvas);
+      m.on('moveend resize', this._redraw, this);
+      this._redraw();
+    },
+    onRemove(m) {
+      this._canvas.remove();
+      m.off('moveend resize', this._redraw, this);
+    },
+    _redraw() {
+      if (!this._map) return;
+      const m = this._map;
+      const size = m.getSize();
+      const cv = this._canvas;
+      const dpr = window.devicePixelRatio || 1;
+      L.DomUtil.setPosition(cv, m.containerPointToLayerPoint([0, 0]));
+      cv.width = size.x * dpr;
+      cv.height = size.y * dpr;
+      cv.style.width = `${size.x}px`;
+      cv.style.height = `${size.y}px`;
+      const ctx = cv.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const { sigma, colors } = this._opts;
+      if (!this._points.length || !sigma) return;
+
+      const k = 1 / (2 * sigma * sigma);
+      const pts = this._points.map(([lat, lon, n]) => [m.latLngToContainerPoint([lat, lon]), n]);
+      let peak = 0;
+      for (const [p] of pts) {
+        let d = 0;
+        for (const [q, n] of pts) d += n * Math.exp(-((p.x - q.x) ** 2 + (p.y - q.y) ** 2) * k);
+        peak = Math.max(peak, d);
+      }
+
+      const nx = Math.ceil(size.x / CELL) + 1;
+      const ny = Math.ceil(size.y / CELL) + 1;
+      const grid = new Float32Array(nx * ny);
+      const reach = 3 * sigma;
+      const rc = Math.ceil(reach / CELL);
+      for (const [p, n] of pts) {
+        if (p.x < -reach || p.y < -reach || p.x > size.x + reach || p.y > size.y + reach) continue;
+        const ci = Math.round(p.x / CELL);
+        const cj = Math.round(p.y / CELL);
+        for (let j = Math.max(0, cj - rc); j <= Math.min(ny - 1, cj + rc); j++) {
+          for (let i = Math.max(0, ci - rc); i <= Math.min(nx - 1, ci + rc); i++) {
+            const dx = i * CELL - p.x;
+            const dy = j * CELL - p.y;
+            grid[j * nx + i] += n * Math.exp(-(dx * dx + dy * dy) * k);
+          }
+        }
+      }
+
+      ctx.lineJoin = 'round';
+      CONTOUR_LEVELS.forEach((f, li) => {
+        ctx.strokeStyle = colors[li];
+        ctx.lineWidth = li === CONTOUR_LEVELS.length - 1 ? 2.5 : 1.5;
+        ctx.beginPath();
+        isoline(grid, nx, ny, f * peak, (x1, y1, x2, y2) => {
+          ctx.moveTo(x1 * CELL, y1 * CELL);
+          ctx.lineTo(x2 * CELL, y2 * CELL);
+        });
+        ctx.stroke();
+      });
+    },
+  });
+}
+
+// Marching squares: call seg(x1, y1, x2, y2) in grid units for every piece of the
+// isoline at threshold t. Corner bits: a=top-left 8, b=top-right 4, c=bottom-right 2,
+// d=bottom-left 1. Saddles (5, 10) are resolved by the cell's mean value.
+function isoline(g, nx, ny, t, seg) {
+  for (let j = 0; j < ny - 1; j++) {
+    for (let i = 0; i < nx - 1; i++) {
+      const a = g[j * nx + i];
+      const b = g[j * nx + i + 1];
+      const c = g[(j + 1) * nx + i + 1];
+      const d = g[(j + 1) * nx + i];
+      const idx = (a >= t ? 8 : 0) | (b >= t ? 4 : 0) | (c >= t ? 2 : 0) | (d >= t ? 1 : 0);
+      if (idx === 0 || idx === 15) continue;
+      const top = () => [i + (t - a) / (b - a), j];
+      const right = () => [i + 1, j + (t - b) / (c - b)];
+      const bottom = () => [i + (t - d) / (c - d), j + 1];
+      const left = () => [i, j + (t - a) / (d - a)];
+      const s = (p, q) => seg(p[0], p[1], q[0], q[1]);
+      switch (idx) {
+        case 1: case 14: s(left(), bottom()); break;
+        case 2: case 13: s(bottom(), right()); break;
+        case 3: case 12: s(left(), right()); break;
+        case 4: case 11: s(top(), right()); break;
+        case 6: case 9: s(top(), bottom()); break;
+        case 7: case 8: s(left(), top()); break;
+        default: { // 5 or 10
+          const centreHigh = (a + b + c + d) / 4 >= t;
+          if ((idx === 5) === centreHigh) { s(left(), top()); s(bottom(), right()); }
+          else { s(top(), right()); s(left(), bottom()); }
+        }
+      }
+    }
+  }
 }
 
 function drawTop(insts) {
@@ -195,7 +369,9 @@ function select(rorId, zoom) {
   selected = rorId;
   render();
   const m = markers.get(rorId);
-  if (zoom && m) cluster.zoomToShowLayer(m, () => m.openTooltip());
+  if (!zoom || !m) return;
+  if (map.hasLayer(cluster)) cluster.zoomToShowLayer(m, () => m.openTooltip());
+  else map.setView(m.getLatLng(), Math.max(map.getZoom(), 7)); // heatmap only: no marker to open
 }
 
 // ---- playback --------------------------------------------------------------
@@ -249,6 +425,9 @@ function init(data) {
     $(id).addEventListener('input', () => { if (playTimer && id.startsWith('year')) stopPlay(false); render(); });
   }
   $('play').addEventListener('click', togglePlay);
+  $('view').addEventListener('change', applyView);
+  $('smooth').addEventListener('input', render);
+  map.on('zoomend', () => { if (map.hasLayer(heat) || map.hasLayer(contours)) render(); });
   $('panel-close').addEventListener('click', () => { selected = null; render(); });
   render();
 }
