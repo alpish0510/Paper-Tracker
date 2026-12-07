@@ -1,0 +1,5 @@
+clusters.db
+__pycache__/
+.pytest_cache/
+web/config.js
+.env

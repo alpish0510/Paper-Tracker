@@ -1,0 +1,58 @@
+# How to attribute a paper whose first author lists several affiliations:
+#   first: the first affiliation gets the whole paper (weight 1.0)
+#   split: every affiliation gets an equal share (weight 1/k)
+multi_affiliation: first
+
+# One entry per topic. The key is the topic name.
+#   query:    SciX/ADS query string (do not put year: or property:refereed here)
+#   years:    [first_year, last_year], inclusive
+#   refereed: optional, default false; true appends property:refereed
+topics:
+  sz_xray_joint:
+    query: 'abs:("galaxy cluster" OR "galaxy clusters") abs:("Sunyaev-Zeldovich" OR "SZ") abs:("X-ray") collection:astronomy'
+    years: [2000, 2026]
+    refereed: true
+
+  # ICM thermodynamics: temperature, density, pressure and entropy of the hot gas.
+  # Line 1: the paper is about clusters / their hot gas ("intracluster light" is
+  #         left out on purpose: that is stars, not gas).
+  # Lines 2-3: thermodynamics is the subject, either in the title or as a
+  #         specific profile/property phrase in the abstract.
+  icm_thermodynamics:
+    query: >-
+      abs:("galaxy cluster" OR "galaxy clusters" OR "cluster of galaxies" OR "clusters of galaxies" OR "intracluster medium" OR "intracluster gas")
+      (title:("thermodynamic" OR "thermodynamics" OR "entropy" OR "pressure profile" OR "temperature profile")
+      OR abs:("thermodynamic properties" OR "thermodynamic profiles" OR "entropy profile" OR "entropy profiles" OR "pressure profile" OR "pressure profiles" OR "temperature profile" OR "temperature profiles"))
+      collection:astronomy
+    years: [2000, 2026]
+    refereed: true
+
+  # Cluster cosmology using X-ray and SZ data together.
+  # Line 1: about galaxy clusters (incl. "cluster counts": Planck never says "galaxy cluster").
+  # Line 2: X-ray data: generic term, the main X-ray missions, or "hydrostatic"
+  #         (hydrostatic masses come from X-ray; Planck's abstracts only say that).
+  # Line 3: SZ data (SZ terms only: survey names like Planck/ACT/SPT would also
+  #         catch CMB-only cosmology papers).
+  # Line 4: cosmology is the subject of the TITLE. Allowing it in the abstract
+  #         let in papers that only mention cosmology in passing (~50% precision).
+  #         SciX pitfalls found while tuning (see preview.py):
+  #         - title: stems and expands synonyms, so "cosmological" matches the
+  #           "Cosmology" in instrument names; =title: is exact (one term per =).
+  #         - "from"/"with" are stopwords: "cosmology from" == "cosmology".
+  #         So: cosmology words in the title, minus titles naming an instrument
+  #         or survey (or "cosmological simulations"); ACT papers come back only if the abstract gives
+  #         cosmological constraints/parameters.
+  xray_sz_cosmology:
+    query: >-
+      abs:("galaxy cluster" OR "galaxy clusters" OR "cluster of galaxies" OR "clusters of galaxies" OR "cluster counts" OR "cluster abundance" OR "cluster cosmology")
+      abs:("X-ray" OR "Chandra" OR "XMM-Newton" OR "eROSITA" OR "ROSAT" OR "hydrostatic")
+      abs:("Sunyaev-Zel'dovich" OR "Sunyaev-Zeldovich" OR "SZ" OR "SZE" OR "tSZ")
+      (
+      ((=title:"cosmology" OR =title:"cosmological" OR =title:"dark energy")
+      -title:("Atacama Cosmology Telescope" OR "Southern Cosmology Survey" OR "Blanco Cosmology Survey" OR "Cosmological Legacy Survey" OR "Dark Energy Survey" OR "cosmological simulations" OR "cosmological simulation"))
+      OR (title:"Atacama Cosmology Telescope" abs:("cosmological constraints" OR "cosmological parameters"))
+      OR title:("cluster counts" OR "cluster abundance" OR "number counts" OR "mass function")
+      )
+      collection:astronomy
+    years: [2000, 2026]
+    refereed: true

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galaxy-cluster research map</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+        integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css"
+        integrity="sha512-ENrTWqddXrLJsQS2A86QmvA17PkJ0GVm1bqj5aTgpeMAfDKN2+SIOLpKG8R/6KkimnhTb+VW5qqUHB/r1zaRgg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Where galaxy-cluster research happens</h1>
+    <div class="controls">
+      <label>Topic <select id="topic"></select></label>
+      <div class="years">
+        <span>Years <output id="year-label"></output></span>
+        <div class="dual">
+          <input type="range" id="year-from" aria-label="First year">
+          <input type="range" id="year-to" aria-label="Last year">
+        </div>
+      </div>
+      <label>Min papers <input type="number" id="min-n" min="0" step="1" value="0"></label>
+      <label>Search <input type="search" id="search" placeholder="Institution name"></label>
+      <button type="button" id="play">Play years</button>
+      <button type="button" id="theme">Dark map</button>
+    </div>
+  </header>
+  <main>
+    <div id="map" role="region" aria-label="Map of institutions"></div>
+    <aside>
+      <p id="status" class="muted">Loading data.json…</p>
+      <section id="panel" hidden>
+        <button type="button" id="panel-close" class="close" aria-label="Close">×</button>
+        <h2 id="panel-name"></h2>
+        <p id="panel-meta" class="muted"></p>
+        <ul id="panel-papers" class="papers"></ul>
+      </section>
+      <section>
+        <h3>Top institutions</h3>
+        <table id="top">
+          <thead><tr><th>#</th><th>Institution</th><th>Country</th><th class="num">Papers</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+      <section>
+        <h3>Papers by country</h3>
+        <ol id="countries" class="bars"></ol>
+      </section>
+      <p class="muted small">Papers are placed at the first author's affiliation (shared equally
+        when the "split" rule is set). Circle area is proportional to papers.
+        Unresolved affiliations are not shown.</p>
+    </aside>
+  </main>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+          integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g=="
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"
+          integrity="sha512-OFs3W4DIZ5ZkrDhBFtsCP6JXtMEDGmhl0QPlmWYBJay40TT1n3gt2Xuw8Pf/iezgW9CdabjkNChRqozl/YADmg=="
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
